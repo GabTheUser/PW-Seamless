@@ -1,0 +1,10 @@
+# Allow-list: only the source, the build script and the docs are published.
+# Everything else in this folder (game memory dumps, HUD captures, logs, builds,
+# the local settings file, research notes) stays on this PC.
+/*
+!/.gitignore
+!/LICENSE
+!/README.md
+!/README.ru.md
+!/build.bat
+!/src/

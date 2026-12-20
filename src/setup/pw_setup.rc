@@ -1,0 +1,2 @@
+#define IDR_MODDLL 101
+IDR_MODDLL RCDATA "..\\..\\build\\winmm.dll"
