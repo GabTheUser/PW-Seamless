@@ -4,6 +4,8 @@
 
 An unofficial, non-commercial mod for **METAL GEAR SOLID PEACE WALKER** (PC, Steam). It makes zone transitions almost seamless and makes the hit markers less intrusive. It works without breaking the game.
 
+![The same zone transition without the mod (10.3 s) and with PW Seamless (2.5 s)](media/pw_seamless_transition_en.gif)
+
 | | Without the mod | With the mod |
 |---|---|---|
 | Zone transition (walk-out → load → walk-in) | ~9.5 s | **~2.3 s** |
@@ -14,6 +16,8 @@ An unofficial, non-commercial mod for **METAL GEAR SOLID PEACE WALKER** (PC, Ste
 - **Settings window** with a preview of the markers and three ready-made choices.
 - **On/off in the game:** press **F9**. A short message in the corner shows the new state.
 - English and Russian, picked automatically from the Windows language.
+
+![Hit markers and damage numbers with the mod: a small, see-through circle and smaller numbers](media/pw_seamless_hitmarkers_en.gif)
 
 ## Install
 
