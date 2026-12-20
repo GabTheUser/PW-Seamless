@@ -15,7 +15,7 @@ An unofficial, non-commercial mod for **METAL GEAR SOLID PEACE WALKER** (PC, Ste
 - **Hit markers.** The red and blue hit circles and the damage numbers can be made smaller and more transparent. The colours keep their meaning: red is normal damage, blue is non-lethal.
 - **Settings window** with a preview of the markers and three ready-made choices.
 - **On/off in the game:** press **F9**. A short message in the corner shows the new state.
-- English and Russian, picked automatically from the Windows language.
+- English and Russian. By default the language follows Windows; you can pick it in the top-right corner of the settings window.
 
 ![Hit markers and damage numbers with the mod: a small, see-through circle and smaller numbers](media/pw_seamless_hitmarkers_en.gif)
 
@@ -59,7 +59,7 @@ The rule behind the mod: **if the game does anything unfamiliar, show the live g
 
 ## Status
 
-This is a beta (0.9.0).
+This is a beta (0.9.1).
 
 - **Tested:** about 3 hours of play on one PC with the Steam version. Over 52 automatic transitions, the average went from 9.3 s to 2.3 s.
 - **Not tested yet:**
@@ -79,6 +79,7 @@ If something looks wrong, press F9 to turn fast transitions off. Then please ope
 | `CrossfadeMs` | 300 | crossfade into the new zone, ms (0 = cut) |
 | `ToggleKey` | 120 | in-game on/off key (virtual-key code, 120 = F9) |
 | `ShowMessages` | 1 | on-screen message when switching |
+| `Language` | auto | language of the settings window and in-game messages: `auto` (as Windows), `ru` or `en` |
 | `HudTweaks` | 1 | change hit markers and damage numbers |
 | `HitCircleOpacity` | 80 | hit marker opacity, 0–100 % |
 | `HitMarkerScale` | 50 | hit marker size, 20–100 % |

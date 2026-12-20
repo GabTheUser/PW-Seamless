@@ -35,7 +35,7 @@
 
 #pragma intrinsic(_ReturnAddress)
 
-#define SCOUT_VERSION "0.9.0"
+#define SCOUT_VERSION "0.9.1"
 // Found by the settings program to show which version is installed.
 extern "C" __declspec(dllexport) const char g_pwSeamlessVersion[] = "PWSEAMLESS_VERSION=" SCOUT_VERSION;
 
@@ -1688,7 +1688,15 @@ static std::wstring g_toastText;
 static uint32_t g_toastColor = 0;                  // accent strip colour (0xRRGGBB)
 static std::atomic<int> g_toastGen{0};
 static std::atomic<int64_t> g_toastUntilUs{0};
+static std::atomic<int> g_uiLang{0};             // ini Language: 0 = auto (Windows language), 1 = ru, 2 = en
+static int parseLanguage(const wchar_t* v) {
+    if (_wcsicmp(v, L"ru") == 0) return 1;
+    if (_wcsicmp(v, L"en") == 0) return 2;
+    return 0;
+}
 static bool uiRussian() {
+    int lang = g_uiLang.load();
+    if (lang) return lang == 1;
     LANGID l = PRIMARYLANGID(GetUserDefaultUILanguage());
     return l == 0x19 || l == 0x22 || l == 0x23 || l == 0x3f;  // ru, uk, be, kk
 }
@@ -1813,7 +1821,9 @@ static void toastDraw(IDXGISwapChain* sc) {
     if (gen != t.gen || d.Height != t.forH || d.Width != t.forW) {
         t.gen = gen; t.forH = d.Height; t.forW = d.Width;
         if (!toastBuild(d.Width, d.Height)) { bb->Release(); logf("TOAST could not be built"); return; }
-        logf("TOAST shown (%dx%d on a %ux%u picture)", t.texW, t.texH, d.Width, d.Height);
+        std::wstring txt;
+        AcquireSRWLockShared(&g_toastLock); txt = g_toastText; ReleaseSRWLockShared(&g_toastLock);
+        logf("TOAST shown (%dx%d on a %ux%u picture): %s", t.texW, t.texH, d.Width, d.Height, narrow(txt.c_str()).c_str());
     }
     ID3D11RenderTargetView* rtv = nullptr;
     if (t.srv && d.SampleDesc.Count == 1 && SUCCEEDED(f.dev->CreateRenderTargetView(bb, nullptr, &rtv))) {
@@ -3101,6 +3111,8 @@ static void readLiveSettings(bool first) {
     int op = std::min(100, std::max(0, (int)GetPrivateProfileIntW(L"lab", L"HitCircleOpacity", 80, ini)));
     int ms = std::min(100, std::max(20, (int)GetPrivateProfileIntW(L"lab", L"HitMarkerScale", 50, ini)));
     int ds = std::min(100, std::max(50, (int)GetPrivateProfileIntW(L"lab", L"DamageNumberScale", 80, ini)));
+    wchar_t lv[16]; GetPrivateProfileStringW(L"lab", L"Language", L"auto", lv, 16, ini);
+    g_uiLang = parseLanguage(lv);
     bool changed = at != g_autoTransition.load() || sw != g_skipWalkOut || fm != g_fadeMs || tk != g_toggleKey || sm != g_showMsg ||
                    hu != g_hudOn || op != g_circleOpacity || ms != g_markerScale || ds != g_digitScale;
     g_autoTransition = at; g_skipWalkOut = sw; g_fadeMs = fm; g_toggleKey = tk; g_showMsg = sm;
@@ -3123,6 +3135,8 @@ static void loadConfig(DWORD peTimestamp) {
             "ToggleKey=120\r\n"
             "; 1 = show a short message in the game when fast transitions are turned on or off\r\n"
             "ShowMessages=1\r\n"
+            "; language of the settings window and in-game messages: auto (as Windows), ru or en\r\n"
+            "Language=auto\r\n"
             "; 1 = change hit markers and damage numbers (values below)\r\n"
             "HudTweaks=1\r\n"
             "; developer: how many times faster the game logic runs during fast-forward (2..32)\r\n"
@@ -3180,9 +3194,9 @@ static void loadConfig(DWORD peTimestamp) {
     g_autoTurboOnLoad = GetPrivateProfileIntW(L"lab", L"AutoTurboOnLoad", 0, ini.c_str()) != 0;
     g_logSync = GetPrivateProfileIntW(L"lab", L"LogSync", 0, ini.c_str()) != 0;
     // keys added in lab-0.5: write them into an older ini so they are visible
-    const wchar_t* newKeys[18][2] = {{L"ToggleKey", L"120"}, {L"ShowMessages", L"1"}, {L"HudTweaks", L"1"}, {L"HitCircleOpacity", L"80"}, {L"HitMarkerScale", L"50"}, {L"DamageNumberScale", L"80"}, {L"CaptureKey", L"0"}, {L"FastContinue", L"0"}, {L"CoopQuietSeconds", L"60"}, {L"TurboFreezeFrame", L"1"}, {L"StageHook", L"1"}, {L"WatchGlobals", L"0"},
+    const wchar_t* newKeys[19][2] = {{L"ToggleKey", L"120"}, {L"ShowMessages", L"1"}, {L"HudTweaks", L"1"}, {L"HitCircleOpacity", L"80"}, {L"HitMarkerScale", L"50"}, {L"DamageNumberScale", L"80"}, {L"CaptureKey", L"0"}, {L"FastContinue", L"0"}, {L"CoopQuietSeconds", L"60"}, {L"TurboFreezeFrame", L"1"}, {L"StageHook", L"1"}, {L"WatchGlobals", L"0"},
                                     {L"AutoTransition", L"1"}, {L"StatusTrap", L"0"}, {L"BroadWatch", L"0"},
-                                    {L"SkipWalkOut", L"1"}, {L"CrossfadeMs", L"300"}, {L"SettleMaxMs", L"600"}};
+                                    {L"SkipWalkOut", L"1"}, {L"CrossfadeMs", L"300"}, {L"SettleMaxMs", L"600"}, {L"Language", L"auto"}};
     for (auto& k : newKeys) {
         wchar_t buf[16];
         if (GetPrivateProfileStringW(L"lab", k[0], L"<none>", buf, 16, ini.c_str()) && wcscmp(buf, L"<none>") == 0)

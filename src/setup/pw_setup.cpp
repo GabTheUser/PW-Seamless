@@ -30,18 +30,21 @@ static const DWORD kKnownPeTimestamp = 0x6aa628a0;
 static const wchar_t* kBackupName = L"winmm.dll.pwseamless-backup";
 static const wchar_t* kSelfName = L"PW Seamless.exe";
 
-// ---------------------------------------------------------------- language: Russian for ru/uk/be/kk Windows, English otherwise
+// ---------------------------------------------------------------- language: ini Language=auto|ru|en; auto = Russian for ru/uk/be/kk Windows, English otherwise
 static bool g_ru = true;
 static const wchar_t* T(const wchar_t* ru, const wchar_t* en) { return g_ru ? ru : en; }
-static void pickLanguage() {
+static void pickLanguage(int lang) {          // 0 = auto, 1 = ru, 2 = en
+    if (lang) { g_ru = lang == 1; return; }
     LANGID l = PRIMARYLANGID(GetUserDefaultUILanguage());
     g_ru = l == 0x19 || l == 0x22 || l == 0x23 || l == 0x3f;  // ru, uk, be, kk
 }
+static const wchar_t* kLangCodes[3] = {L"auto", L"ru", L"en"};
 
 // ---------------------------------------------------------------- settings
 struct Settings {
     bool at = true, skipWalk = true, showMsg = true, hud = true, debug = false;
     int fade = 300, toggleKey = VK_F9, op = 80, ms = 50, ds = 80;
+    int lang = 0;                              // 0 = auto, 1 = ru, 2 = en
 };
 static Settings g_set;
 static void trace(const char* m) {                    // set PWSETUP_TRACE=<file> to follow start-up
@@ -63,6 +66,9 @@ static void loadSettings(const std::wstring& ini, Settings& s) {
     s.op = clampi(I(L"HitCircleOpacity", 80), 0, 100);
     s.ms = clampi(I(L"HitMarkerScale", 50), 20, 100);
     s.ds = clampi(I(L"DamageNumberScale", 80), 50, 100);
+    wchar_t lv[16]; GetPrivateProfileStringW(L"lab", L"Language", L"auto", lv, 16, f);
+    s.lang = 0;
+    for (int i = 1; i < 3; ++i) if (_wcsicmp(lv, kLangCodes[i]) == 0) s.lang = i;
 }
 static void saveSettings(const std::wstring& ini, const Settings& s) {
     const wchar_t* f = ini.c_str();
@@ -71,6 +77,7 @@ static void saveSettings(const std::wstring& ini, const Settings& s) {
     W(L"WatchGlobals", s.debug); W(L"StatusTrap", s.debug);
     W(L"CrossfadeMs", s.fade); W(L"ToggleKey", s.toggleKey);
     W(L"HitCircleOpacity", s.op); W(L"HitMarkerScale", s.ms); W(L"DamageNumberScale", s.ds);
+    WritePrivateProfileStringW(L"lab", L"Language", kLangCodes[clampi(s.lang, 0, 2)], f);
 }
 struct Profile { const wchar_t *name, *nameEn, *note, *noteEn; bool at, hud; int op, ms, ds; };
 static const Profile kProfiles[3] = {
@@ -205,8 +212,9 @@ enum {
     IDC_HUD, IDC_PREVIEW, IDC_OPLBL, IDC_OP, IDC_OPVAL, IDC_MSLBL, IDC_MS, IDC_MSVAL, IDC_DSLBL, IDC_DS, IDC_DSVAL,
     IDC_PRE0, IDC_PRE1, IDC_PRE2, IDC_HUDNOTE,
     IDC_DEBUG, IDC_DEBUGTEXT, IDC_KEYSTEXT, IDC_OPENLOGS, IDC_OPENINI, IDC_RESET, IDC_REMOVETEXT,
-    IDC_FOOTER, IDC_CLOSE, IDC_SECTION, IDC_TITLE, IDC_SUBTITLE,
+    IDC_FOOTER, IDC_CLOSE, IDC_SECTION, IDC_TITLE, IDC_SUBTITLE, IDC_LANG,
 };
+static const UINT WM_APP_RELANG = WM_APP + 1;   // rebuild the window in the new language (posted, not done inside the combo's own notification)
 static HWND g_wnd, g_tab;
 static HFONT g_font, g_fontBold, g_fontTitle, g_fontSmall;
 static double g_dpi = 1.0;
@@ -380,7 +388,7 @@ static void updateStatus() {
 
 static bool relaunchElevated() {
     wchar_t self[MAX_PATH]; GetModuleFileNameW(nullptr, self, MAX_PATH);
-    std::wstring args = L"\"" + g_root + L"\"" + (g_ru ? L" --lang ru" : L" --lang en");
+    std::wstring args = L"\"" + g_root + L"\"" + L" --lang " + kLangCodes[clampi(g_set.lang, 0, 2)];
     SHELLEXECUTEINFOW ei{sizeof(ei)}; ei.lpVerb = L"runas"; ei.lpFile = self; ei.lpParameters = args.c_str(); ei.nShow = SW_SHOWNORMAL;
     return ShellExecuteExW(&ei) != FALSE;
 }
@@ -546,6 +554,11 @@ static void buildUi() {
     ctl(-1, L"STATIC", L"PW Seamless", txt, 20, 12, 400, 30, IDC_TITLE, g_fontTitle);
     ctl(-1, L"STATIC", T(L"Быстрые переходы и аккуратные хит-маркеры для METAL GEAR SOLID PEACE WALKER",
                          L"Fast zone transitions and neater hit markers for METAL GEAR SOLID PEACE WALKER"), txt, 22, 44, 640, 20, IDC_SUBTITLE);
+    HWND lc = ctl(-1, WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, 498, 14, 170, 200, IDC_LANG);
+    ComboBox_AddString(lc, T(L"Язык: как в Windows", L"Language: as Windows"));
+    ComboBox_AddString(lc, L"Русский");
+    ComboBox_AddString(lc, L"English");
+    ComboBox_SetCurSel(lc, clampi(g_set.lang, 0, 2));
     g_tab = ctl(-1, WC_TABCONTROLW, L"", WS_CLIPSIBLINGS | WS_TABSTOP, 12, 72, 656, 488, IDC_TAB);
     const wchar_t* tabs[4] = {T(L"Главная", L"Main"), T(L"Переходы", L"Transitions"), T(L"Маркеры урона", L"Hit markers"), T(L"Дополнительно", L"Advanced")};
     for (int i = 0; i < 4; ++i) { TCITEMW ti{TCIF_TEXT}; ti.pszText = (LPWSTR)tabs[i]; TabCtrl_InsertItem(g_tab, i, &ti); }
@@ -635,6 +648,19 @@ static void buildUi() {
     SetWindowPos(g_tab, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);   // page controls lie on top of the tab control
 }
 
+static std::wstring windowTitle() {
+    std::wstring ver = modVersionIn(embeddedDll());
+    return L"PW Seamless" + (ver.empty() ? L"" : L" " + ver) + T(L" — установка и настройки", L" — install and settings");
+}
+static void populate(int tab, bool shortcut) {   // create every control in the current language and fill in the values
+    buildUi();
+    TabCtrl_SetCurSel(g_tab, tab); showPage(tab);
+    setText(IDC_PATH, g_root.empty() ? T(L"(не найдена)", L"(not found)") : g_root);
+    Button_SetCheck(item(IDC_SHORTCUT), shortcut ? BST_CHECKED : BST_UNCHECKED);
+    syncControls(); updateStatus();
+    SetWindowTextW(g_wnd, windowTitle().c_str());
+}
+
 static void applyProfile(int i) {
     const Profile& p = kProfiles[i];
     g_set.at = p.at; g_set.hud = p.hud;
@@ -646,14 +672,24 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_CREATE: {
         g_wnd = h; trace("create");
-        buildUi(); trace("ui built");
-        TabCtrl_SetCurSel(g_tab, g_startTab); showPage(g_startTab);
-        setText(IDC_PATH, g_root.empty() ? T(L"(не найдена)", L"(not found)") : g_root);
-        Button_SetCheck(item(IDC_SHORTCUT), BST_CHECKED);
-        trace("sync"); syncControls(); trace("status"); updateStatus(); trace("status done");
+        populate(g_startTab, true); trace("populated");
         footer(canSaveLive() ? T(L"Настройки сохраняются сразу при изменении.", L"Settings are saved as soon as you change them.")
                              : T(L"Выберите вариант и нажмите «Установить мод».", L"Pick a choice and press \"Install the mod\"."));
         SetTimer(h, 1, 2000, nullptr);
+        return 0;
+    }
+    case WM_APP_RELANG: {
+        int tab = TabCtrl_GetCurSel(g_tab);
+        bool shortcut = Button_GetCheck(item(IDC_SHORTCUT)) == BST_CHECKED;
+        SendMessageW(h, WM_SETREDRAW, FALSE, 0);
+        HWND c;
+        while ((c = GetWindow(h, GW_CHILD)) != nullptr) DestroyWindow(c);
+        for (auto& pg : g_page) pg.clear();
+        populate(tab, shortcut);
+        SendMessageW(h, WM_SETREDRAW, TRUE, 0);
+        RedrawWindow(h, nullptr, nullptr, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_FRAME);
+        footer(canSaveLive() ? T(L"Язык сохранён. Надписи в игре сменятся примерно за секунду.", L"Language saved. In-game messages switch within about a second.")
+                             : T(L"Язык сохранится при установке мода.", L"The language is saved when you install the mod."));
         return 0;
     }
     case WM_TIMER: updateStatus(); return 0;
@@ -719,7 +755,17 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             break;
         case IDC_RESET:
             if (MessageBoxW(h, T(L"Вернуть все настройки к рекомендуемым?", L"Reset all settings to the recommended ones?"), L"PW Seamless", MB_YESNO | MB_ICONQUESTION) == IDYES) {
-                g_set = Settings(); changed(T(L"Переходы — сразу, маркеры — при следующей загрузке зоны.", L"Transitions now, markers at the next zone load."));
+                { int lang = g_set.lang; g_set = Settings(); g_set.lang = lang; } changed(T(L"Переходы — сразу, маркеры — при следующей загрузке зоны.", L"Transitions now, markers at the next zone load."));
+            }
+            break;
+        case IDC_LANG:
+            if (code == CBN_SELCHANGE) {
+                int sel = ComboBox_GetCurSel(item(IDC_LANG));
+                if (sel >= 0 && sel <= 2 && sel != g_set.lang) {
+                    g_set.lang = sel; pickLanguage(sel);
+                    if (canSaveLive()) saveSettings(iniPath(), g_set);
+                    PostMessageW(h, WM_APP_RELANG, 0, 0);
+                }
             }
             break;
         case IDC_CLOSE: DestroyWindow(h); break;
@@ -732,7 +778,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int show) {
-    trace("main"); SetProcessDPIAware(); pickLanguage();
+    trace("main"); SetProcessDPIAware();
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     INITCOMMONCONTROLSEX ic{sizeof(ic), ICC_TAB_CLASSES | ICC_BAR_CLASSES | ICC_STANDARD_CLASSES | ICC_LINK_CLASS};
     trace("com"); InitCommonControlsEx(&ic); trace("icc");
@@ -742,15 +788,18 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int show) {
     };
     g_font = mkFont(15, FW_NORMAL); g_fontBold = mkFont(15, FW_SEMIBOLD); g_fontTitle = mkFont(26, FW_SEMIBOLD); g_fontSmall = mkFont(13, FW_NORMAL);
 
+    int langArg = -1;                        // --lang auto|ru|en (used when restarting with admin rights) wins over the ini
     int argc = 0; LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     for (int i = 1; i < argc; ++i) {
         if (wcscmp(argv[i], L"--tab") == 0 && i + 1 < argc) g_startTab = clampi(_wtoi(argv[++i]), 0, 3);
-        else if (wcscmp(argv[i], L"--lang") == 0 && i + 1 < argc) g_ru = _wcsicmp(argv[++i], L"ru") == 0;
+        else if (wcscmp(argv[i], L"--lang") == 0 && i + 1 < argc) { ++i; langArg = 0; for (int k = 1; k < 3; ++k) if (_wcsicmp(argv[i], kLangCodes[k]) == 0) langArg = k; }
         else if (isGameRoot(argv[i])) g_root = argv[i];      // passed on when restarted with admin rights
     }
     if (argv) LocalFree(argv);
     trace("args"); if (g_root.empty()) g_root = findGame(); trace("found");
     if (!g_root.empty() && fileExists(iniPath())) loadSettings(iniPath(), g_set);
+    if (langArg >= 0) g_set.lang = langArg;
+    pickLanguage(g_set.lang);
 
     WNDCLASSEXW wc{sizeof(wc)};
     wc.lpfnWndProc = wndProc; wc.hInstance = inst; wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
@@ -760,9 +809,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int show) {
     RECT r{0, 0, S(680), S(608)};
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
     AdjustWindowRect(&r, style, FALSE);
-    std::wstring ver = modVersionIn(embeddedDll());
-    std::wstring title = L"PW Seamless" + (ver.empty() ? L"" : L" " + ver) + T(L" — установка и настройки", L" — install and settings");
-    HWND h = CreateWindowExW(0, wc.lpszClassName, title.c_str(), style, CW_USEDEFAULT, CW_USEDEFAULT,
+    HWND h = CreateWindowExW(0, wc.lpszClassName, windowTitle().c_str(), style, CW_USEDEFAULT, CW_USEDEFAULT,
                              r.right - r.left, r.bottom - r.top, nullptr, nullptr, inst, nullptr);
     trace(h ? "window ok" : "window FAILED"); ShowWindow(h, show); UpdateWindow(h); trace("shown");
     MSG msg;
